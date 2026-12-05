@@ -39,8 +39,8 @@ Chaque ligne correspond à une application que tu as réglée :
 | **Application** | Nom du programme (son processus) |
 | **Popups bloquées** | Les popups fermées automatiquement pour cette appli |
 | **Programme** | Le fichier `.exe` de l'appli |
-| **Internet coupé** | Case cochée = l'appli n'a plus accès à Internet |
-| **Lancement interdit** | Case cochée = l'appli est fermée dès qu'elle s'ouvre |
+| **Bloquer Internet** | Case cochée = l'appli n'a plus accès à Internet |
+| **Bloquer lancement** | Case cochée = l'appli est fermée dès qu'elle s'ouvre |
 
 Double-clique sur une ligne pour tout modifier.
 
@@ -62,7 +62,7 @@ Double-clique sur une ligne pour tout modifier.
 
 ## 4. Couper Internet à une application
 
-- Coche la case **Internet coupé** sur la ligne de l'application.
+- Coche la case **Bloquer Internet** sur la ligne de l'application.
 - Si l'appli n'est pas encore dans la liste : **Ajouter une application**, choisis-la, puis coche **Couper Internet à cette application**.
 - Pour rendre Internet, il suffit de décocher la case.
 
@@ -82,7 +82,7 @@ Pour revenir en arrière : **Outils > Rendre Internet à tout Adobe**.
 
 ## 6. Interdire le lancement d'une application
 
-Coche **Lancement interdit** sur la ligne d'une application. Elle sera fermée dès qu'elle s'ouvre (vérification chaque seconde).
+Coche **Bloquer lancement** sur la ligne d'une application. Elle sera fermée dès qu'elle s'ouvre (vérification chaque seconde).
 
 C'est pratique pour les outils qui reviennent sans cesse : « Crash Reporter », outils de mise à jour, etc.
 
@@ -137,5 +137,5 @@ Clique sur **Mise à jour**, ou sur la notification. Le programme télécharge l
 | « Le Bloqueur est déjà lancé » | Il tourne déjà : double-clique sur le bouclier près de l'horloge. |
 | Une popup n'apparaît pas dans la liste | Elle est peut-être dessinée à l'intérieur de l'appli (ce n'est pas une vraie fenêtre) : impossible de la fermer de cette façon. Regarde aussi les lignes Adobe Desktop Service / Creative Cloud. |
 | L'appli elle-même se ferme | La règle correspond aussi à la fenêtre principale. Garde l'option de protection activée, et choisis un mot propre à la popup. |
-| Une appli n'a plus Internet sans raison | Vérifie la colonne **Internet coupé**, puis **Outils > Rendre Internet à tout Adobe**. |
+| Une appli n'a plus Internet sans raison | Vérifie la colonne **Bloquer Internet**, puis **Outils > Rendre Internet à tout Adobe**. |
 | Une erreur s'affiche | Envoie le contenu de `erreur.log` (dans le dossier du programme). |

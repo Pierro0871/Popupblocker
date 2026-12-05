@@ -9,7 +9,7 @@
 # ============================================================
 param([switch]$Demarrage, [switch]$Attendre)
 
-$Version = "3.0.0"
+$Version = "3.0.1"
 $Depot   = "Pierro0871/Popupblocker"
 $Branche = "main"
 $ProgressPreference = "SilentlyContinue"
@@ -395,7 +395,7 @@ $form.MinimumSize = New-Object Drawing.Size(760, 480)
 $form.StartPosition = "CenterScreen"
 $form.Font = New-Object Drawing.Font("Segoe UI", 9)
 
-$form.Controls.Add((Lbl "Coche les cases d'une application pour lui couper Internet ou interdire son lancement. Double-clic pour la modifier." 10 34))
+$form.Controls.Add((Lbl "Coche Bloquer Internet ou Bloquer lancement pour une application. Double-clic sur une ligne pour la modifier." 10 34))
 
 $grid = New-Object Windows.Forms.DataGridView
 $grid.Location = New-Object Drawing.Point(10, 56); $grid.Size = New-Object Drawing.Size(640, 470)
@@ -408,9 +408,9 @@ foreach ($def in @(@("Application", 30), @("Popups bloquees", 40), @("Programme"
     $col = New-Object Windows.Forms.DataGridViewTextBoxColumn
     $col.HeaderText = $def[0]; $col.FillWeight = $def[1]; [void]$grid.Columns.Add($col)
 }
-foreach ($titreCol in "Internet coupe", "Lancement interdit") {
+foreach ($titreCol in "Bloquer Internet", "Bloquer lancement") {
     $col = New-Object Windows.Forms.DataGridViewCheckBoxColumn
-    $col.HeaderText = $titreCol; $col.AutoSizeMode = "None"; $col.Width = 100
+    $col.HeaderText = $titreCol; $col.AutoSizeMode = "None"; $col.Width = 125
     [void]$grid.Columns.Add($col)
 }
 $form.Controls.Add($grid)
