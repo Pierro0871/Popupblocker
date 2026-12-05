@@ -9,7 +9,7 @@
 # ============================================================
 param([switch]$Demarrage, [switch]$Attendre)
 
-$Version = "3.0.1"
+$Version = "3.0.2"
 $Depot   = "Pierro0871/Popupblocker"
 $Branche = "main"
 $ProgressPreference = "SilentlyContinue"
@@ -283,13 +283,32 @@ if ($tacheExistante -and ($tacheExistante.Actions[0].Arguments -notlike "*$PSCom
 
 # ---------------- Mise a jour depuis GitHub ----------------
 $script:majDispo = $null
-function Version-Distante {
+# Telecharge un fichier du depot sans cache : API GitHub d'abord, sinon raw.githubusercontent.com
+function Lire-Depot($fichier, $sortie = $null) {
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-    try {
-        $t = (Invoke-WebRequest "https://raw.githubusercontent.com/$Depot/$Branche/version.txt?t=$([DateTime]::Now.Ticks)" -UseBasicParsing -TimeoutSec 8).Content.Trim()
-        [version]$t | Out-Null
-        $t
-    } catch { $null }
+    $entetes = @{ "Cache-Control" = "no-cache"; "Pragma" = "no-cache"; "User-Agent" = "Bloqueur" }
+    $nomUrl = [uri]::EscapeDataString($fichier)
+    $sources = @(
+        @{ Url = "https://api.github.com/repos/$Depot/contents/$($nomUrl)?ref=$Branche"; Accept = "application/vnd.github.raw" }
+        @{ Url = "https://raw.githubusercontent.com/$Depot/$Branche/$($nomUrl)?t=$([DateTime]::Now.Ticks)"; Accept = "*/*" }
+    )
+    foreach ($src in $sources) {
+        $h = $entetes.Clone(); $h["Accept"] = $src.Accept
+        try {
+            if ($sortie) { Invoke-WebRequest $src.Url -Headers $h -UseBasicParsing -OutFile $sortie -TimeoutSec 30; return $true }
+            $r = Invoke-WebRequest $src.Url -Headers $h -UseBasicParsing -TimeoutSec 10
+            $c = $r.Content
+            if ($c -is [byte[]]) { $c = [Text.Encoding]::UTF8.GetString($c) }
+            return [string]$c
+        } catch {}
+    }
+    $null
+}
+function Version-Distante {
+    $t = Lire-Depot "version.txt"
+    if (-not $t) { return $null }
+    $t = $t.Trim().TrimStart([char]0xFEFF)
+    try { [version]$t | Out-Null; $t } catch { $null }
 }
 function Mettre-A-Jour([switch]$Silencieux) {
     $distante = Version-Distante
@@ -306,17 +325,15 @@ function Mettre-A-Jour([switch]$Silencieux) {
     }
     if (-not (Question "Nouvelle version $distante disponible (tu as $Version).`nInstaller maintenant ?" "Mise a jour")) { return }
 
-    $base = "https://raw.githubusercontent.com/$Depot/$Branche"
-    $anti = "?t=" + [DateTime]::Now.Ticks
     $tmp = Join-Path $env:TEMP "BloqueurApp_maj.ps1"
-    Invoke-WebRequest "$base/BloqueurApp.ps1$anti" -UseBasicParsing -OutFile $tmp -TimeoutSec 30
+    if (-not (Lire-Depot "BloqueurApp.ps1" $tmp)) { Msg "Telechargement impossible." "Mise a jour"; return }
     # Verifie que le fichier telecharge est un script valide avant de remplacer
     $erreurs = $null
     [void][System.Management.Automation.Language.Parser]::ParseFile($tmp, [ref]$null, [ref]$erreurs)
     if ($erreurs.Count -or (Get-Item $tmp).Length -lt 1000) { Msg "Le fichier telecharge semble invalide, mise a jour annulee." "Mise a jour"; return }
     Copy-Item $PSCommandPath "$PSCommandPath.bak" -Force          # sauvegarde de l'ancienne version
     Copy-Item $tmp $PSCommandPath -Force
-    try { Invoke-WebRequest "$base/Lancer%20Bloqueur.bat$anti" -UseBasicParsing -OutFile (Join-Path $PSScriptRoot "Lancer Bloqueur.bat") -TimeoutSec 15 } catch {}
+    [void](Lire-Depot "Lancer Bloqueur.bat" (Join-Path $PSScriptRoot "Lancer Bloqueur.bat"))
     Journal "Mise a jour" "$Version -> $distante"
 
     Msg "Mise a jour installee. Le programme va redemarrer." "Mise a jour"
