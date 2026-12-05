@@ -28,6 +28,13 @@ Ce guide explique pas à pas comment installer et utiliser le Bloqueur sous Wind
 
 > Si Windows affiche « Windows a protégé votre ordinateur », clique sur **Informations complémentaires**, puis **Exécuter quand même**.
 
+Au premier lancement, le programme propose de **s'installer dans son propre dossier** : `C:\Program Files\Bloqueur`. Réponds **Oui** :
+- le programme et tes réglages y sont copiés ;
+- un raccourci **Bloqueur** est créé sur le Bureau et dans le menu Démarrer ;
+- tu peux ensuite supprimer le dossier où tu avais décompressé le ZIP (par exemple dans Téléchargements).
+
+Réponds **Non** pour le garder là où il est : la question ne sera plus posée.
+
 Le programme se range près de l'horloge, sous la forme d'une **icône bouclier**. Si tu fermes la fenêtre, il continue de tourner. Pour l'arrêter : clic droit sur le bouclier, puis **Quitter**.
 
 ## 2. La fenêtre principale

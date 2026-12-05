@@ -9,7 +9,7 @@
 # ============================================================
 param([switch]$Demarrage, [switch]$Attendre)
 
-$Version = "3.0.2"
+$Version = "3.1.0"
 $Depot   = "Pierro0871/Popupblocker"
 $Branche = "main"
 $ProgressPreference = "SilentlyContinue"
@@ -100,20 +100,21 @@ if ((Test-Path $HistPath) -and (Get-Item $HistPath).Length -gt 1MB) {
 
 # ---------------- Configuration ----------------
 # Apps : Processus (nom sans .exe), Chemin (.exe), Internet, Interdite, Popups (liste de {Titre, Classe})
-# Options : ProtegerPrincipale, Theme ("clair" / "sombre"), MajAuto
+# Options : ProtegerPrincipale, Theme ("clair" / "sombre"), MajAuto, NePasInstaller
 $CfgPath = Join-Path $PSScriptRoot "config.json"
 
 function Nouvelle-App($proc, $chemin = "") {
     @{ Processus = [string]$proc; Chemin = [string]$chemin; Internet = $false; Interdite = $false; Popups = @() }
 }
 function Charger-Config($chemin) {
-    $c = @{ Apps = @(); Options = @{ ProtegerPrincipale = $true; Theme = "clair"; MajAuto = $true } }
+    $c = @{ Apps = @(); Options = @{ ProtegerPrincipale = $true; Theme = "clair"; MajAuto = $true; NePasInstaller = $false } }
     if (-not (Test-Path $chemin)) { return $c }
     $j = Get-Content $chemin -Raw -Encoding UTF8 | ConvertFrom-Json
     if ($j.Options) {
         if ($null -ne $j.Options.ProtegerPrincipale) { $c.Options.ProtegerPrincipale = [bool]$j.Options.ProtegerPrincipale }
         if ($j.Options.Theme) { $c.Options.Theme = [string]$j.Options.Theme }
         if ($null -ne $j.Options.MajAuto) { $c.Options.MajAuto = [bool]$j.Options.MajAuto }
+        if ($null -ne $j.Options.NePasInstaller) { $c.Options.NePasInstaller = [bool]$j.Options.NePasInstaller }
     }
     if ($j.Apps) {
         $c.Apps = @(foreach ($a in @($j.Apps)) {
@@ -144,6 +145,51 @@ function Charger-Config($chemin) {
 }
 $Cfg = Charger-Config $CfgPath
 function Sauver { $Cfg | ConvertTo-Json -Depth 6 | Set-Content $CfgPath -Encoding UTF8 }
+
+# ---------------- Installation dans un dossier dedie ----------------
+$DossierInstall = Join-Path $env:ProgramFiles "Bloqueur"
+function Creer-Raccourci($chemin) {
+    $sh = New-Object -ComObject WScript.Shell
+    $r = $sh.CreateShortcut($chemin)
+    $r.TargetPath = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
+    $r.Arguments = "-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File `"$DossierInstall\BloqueurApp.ps1`""
+    $r.WorkingDirectory = $DossierInstall
+    $r.IconLocation = "$env:SystemRoot\System32\imageres.dll,101"
+    $r.WindowStyle = 7
+    $r.Description = "Bloqueur - popups, Internet et demarrage"
+    $r.Save()
+}
+function Installer-Bloqueur {
+    New-Item $DossierInstall -ItemType Directory -Force | Out-Null
+    Copy-Item $PSCommandPath (Join-Path $DossierInstall "BloqueurApp.ps1") -Force
+    $bat = Join-Path $PSScriptRoot "Lancer Bloqueur.bat"
+    if (Test-Path $bat) { Copy-Item $bat $DossierInstall -Force }
+    foreach ($fic in "config.json", "historique.log") {
+        $src = Join-Path $PSScriptRoot $fic
+        if (Test-Path $src) { Move-Item $src (Join-Path $DossierInstall $fic) -Force }
+    }
+    Creer-Raccourci (Join-Path ([Environment]::GetFolderPath("Desktop")) "Bloqueur.lnk")
+    Creer-Raccourci (Join-Path ([Environment]::GetFolderPath("Programs")) "Bloqueur.lnk")
+}
+if (-not $Demarrage -and -not $Cfg.Options.NePasInstaller -and
+    ($PSScriptRoot.TrimEnd('\') -ne $DossierInstall.TrimEnd('\'))) {
+    $rep = [Windows.Forms.MessageBox]::Show(
+        "Installer le Bloqueur dans son propre dossier ?`n`n$DossierInstall`n`n" +
+        "Tes reglages y seront deplaces, et des raccourcis seront crees sur le Bureau et dans le menu Demarrer. " +
+        "Tu pourras ensuite supprimer le dossier actuel :`n$PSScriptRoot",
+        "Installation", "YesNoCancel", "Question")
+    if ($rep -eq "Yes") {
+        Installer-Bloqueur
+        try { $mutex.ReleaseMutex() } catch {}
+        Start-Process powershell.exe -ArgumentList "-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File `"$DossierInstall\BloqueurApp.ps1`" -Attendre"
+        [Windows.Forms.MessageBox]::Show("Bloqueur installe dans :`n$DossierInstall`n`nUtilise maintenant le raccourci Bloqueur du Bureau.", "Installation") | Out-Null
+        exit
+    }
+    if ($rep -eq "No") {
+        $Cfg.Options.NePasInstaller = $true
+        $Cfg | ConvertTo-Json -Depth 6 | Set-Content $CfgPath -Encoding UTF8
+    }
+}
 
 function NomProcessus($procId) {
     $p = Get-Process -Id $procId -ErrorAction SilentlyContinue
