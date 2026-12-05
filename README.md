@@ -4,6 +4,7 @@ Petit programme avec interface pour :
 
 - **fermer automatiquement les popups** d'applications choisies (reconnues par leur titre ou leur type de fenêtre) ;
 - **couper l'accès Internet** d'une application, d'une simple case à cocher (règles du Pare-feu Windows) ;
+- **gérer les applications lancées au démarrage de Windows** (bouton « Démarrage de Windows… ») ;
 - **se mettre à jour** depuis ce dépôt (bouton « Mise à jour »).
 
 ## Installation

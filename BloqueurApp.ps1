@@ -5,7 +5,7 @@
 #  - Mise a jour depuis GitHub
 #  Lancer via "Lancer Bloqueur.bat".
 # ============================================================
-$Version = "2.0.0"
+$Version = "2.1.0"
 $Depot   = "Pierro0871/Popupblocker"
 $Branche = "main"
 
@@ -369,6 +369,100 @@ function Modifier-App($app) {
     Sauver; Rafraichir
 }
 
+# ---------------- Applications au demarrage de Windows ----------------
+# Meme methode que le Gestionnaire des taches (cles "StartupApproved") : reversible.
+$CleApprouve = "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved"
+function Lister-Demarrage {
+    $sources = @(
+        @{ Ruche = "HKCU"; Cle = "Software\Microsoft\Windows\CurrentVersion\Run";             Appr = "Run";   Lieu = "Registre (utilisateur)" }
+        @{ Ruche = "HKLM"; Cle = "Software\Microsoft\Windows\CurrentVersion\Run";             Appr = "Run";   Lieu = "Registre (tous)" }
+        @{ Ruche = "HKLM"; Cle = "Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run"; Appr = "Run32"; Lieu = "Registre (tous, 32 bits)" }
+    )
+    foreach ($src in $sources) {
+        $k = Get-Item "$($src.Ruche):\$($src.Cle)" -ErrorAction SilentlyContinue
+        if (-not $k) { continue }
+        foreach ($nom in $k.GetValueNames()) {
+            if (-not $nom) { continue }
+            [pscustomobject]@{ Nom = $nom; Commande = [string]$k.GetValue($nom); Lieu = $src.Lieu
+                               Ruche = $src.Ruche; Appr = $src.Appr }
+        }
+    }
+    $dossiers = @(
+        @{ Ruche = "HKCU"; Chemin = [Environment]::GetFolderPath("Startup");       Lieu = "Dossier Demarrage (utilisateur)" }
+        @{ Ruche = "HKLM"; Chemin = [Environment]::GetFolderPath("CommonStartup"); Lieu = "Dossier Demarrage (tous)" }
+    )
+    foreach ($dos in $dossiers) {
+        if (-not $dos.Chemin -or -not (Test-Path $dos.Chemin)) { continue }
+        foreach ($fi in (Get-ChildItem $dos.Chemin -File -ErrorAction SilentlyContinue)) {
+            if ($fi.Name -ieq "desktop.ini") { continue }
+            [pscustomobject]@{ Nom = $fi.Name; Commande = $fi.FullName; Lieu = $dos.Lieu
+                               Ruche = $dos.Ruche; Appr = "StartupFolder" }
+        }
+    }
+}
+function Demarrage-Actif($e) {
+    $v = (Get-ItemProperty "$($e.Ruche):\$CleApprouve\$($e.Appr)" -Name $e.Nom -ErrorAction SilentlyContinue).($e.Nom)
+    if (-not $v -or $v.Length -lt 1) { return $true }
+    ($v[0] -band 1) -eq 0          # 02 = active, 03 = desactive
+}
+function Regler-Demarrage($e, [bool]$actif) {
+    $cle = "$($e.Ruche):\$CleApprouve\$($e.Appr)"
+    if (-not (Test-Path $cle)) { New-Item $cle -Force | Out-Null }
+    $octets = New-Object byte[] 12
+    if ($actif) { $octets[0] = 2 } else {
+        $octets[0] = 3
+        [BitConverter]::GetBytes([DateTime]::Now.ToFileTimeUtc()).CopyTo($octets, 4)
+    }
+    Set-ItemProperty $cle -Name $e.Nom -Value $octets -Type Binary
+}
+function Fenetre-Demarrage {
+    $d = New-Object Windows.Forms.Form
+    $d.Text = "Applications lancees au demarrage de Windows"; $d.Size = New-Object Drawing.Size(820, 480)
+    $d.StartPosition = "CenterParent"; $d.Font = $form.Font
+    $info = Lbl "Decoche une application pour l'empecher de se lancer au demarrage (prend effet au prochain demarrage)." 10 10
+    $l = New-Object Windows.Forms.ListView
+    $l.View = "Details"; $l.FullRowSelect = $true; $l.GridLines = $true; $l.CheckBoxes = $true
+    $l.Location = New-Object Drawing.Point(10, 34); $l.Size = New-Object Drawing.Size(785, 350); $l.Anchor = "Top,Bottom,Left,Right"
+    [void]$l.Columns.Add("Application (case = se lance)", 200); [void]$l.Columns.Add("Commande", 390); [void]$l.Columns.Add("Emplacement", 180)
+    $script:chargeDem = $false
+    $remplir = {
+        $script:chargeDem = $true; $l.Items.Clear()
+        foreach ($e in (@(Lister-Demarrage) | Sort-Object Nom)) {
+            $it = New-Object Windows.Forms.ListViewItem([string]$e.Nom)
+            [void]$it.SubItems.Add([string]$e.Commande); [void]$it.SubItems.Add([string]$e.Lieu)
+            $it.Checked = (Demarrage-Actif $e); $it.Tag = $e
+            if (-not $it.Checked) { $it.ForeColor = [Drawing.Color]::Gray }
+            [void]$l.Items.Add($it)
+        }
+        $script:chargeDem = $false
+    }
+    $l.Add_ItemChecked({
+        param($s, $ev)
+        if ($script:chargeDem) { return }
+        try {
+            Regler-Demarrage $ev.Item.Tag $ev.Item.Checked
+            $ev.Item.ForeColor = $(if ($ev.Item.Checked) { [Drawing.SystemColors]::WindowText } else { [Drawing.Color]::Gray })
+        } catch {
+            [Windows.Forms.MessageBox]::Show("Impossible de modifier : $($_.Exception.Message)", "Demarrage") | Out-Null
+        }
+    })
+    $bRaf = Bouton "Actualiser" 10 395 110; $bRaf.Anchor = "Bottom,Left"; $bRaf.Add_Click($remplir)
+    $bOuv = Bouton "Ouvrir l'emplacement" 130 395 170; $bOuv.Anchor = "Bottom,Left"
+    $bOuv.Add_Click({
+        if (-not $l.SelectedItems.Count) { return }
+        $e = $l.SelectedItems[0].Tag
+        if ($e.Appr -eq "StartupFolder") { Start-Process explorer.exe "/select,`"$($e.Commande)`"" }
+        else {
+            $exe = $(if ($e.Commande -match '^\s*"([^"]+)"') { $matches[1] } else { ($e.Commande -split '\s+')[0] })
+            if (Test-Path $exe) { Start-Process explorer.exe "/select,`"$exe`"" }
+        }
+    })
+    $bFer = Bouton "Fermer" 695 395 100; $bFer.Anchor = "Bottom,Right"; $bFer.DialogResult = "OK"
+    $d.Controls.AddRange(@($info, $l, $bRaf, $bOuv, $bFer))
+    & $remplir
+    [void]$d.ShowDialog()
+}
+
 # ---------------- Boutons de droite ----------------
 $x = 600
 $bPopup   = Bouton "Bloquer une popup ouverte" $x 32
@@ -378,12 +472,14 @@ $bSuppr   = Bouton "Supprimer" $x 146
 $chkActif = New-Object Windows.Forms.CheckBox
 $chkActif.Text = "Blocage des popups actif"; $chkActif.Location = New-Object Drawing.Point($x, 195); $chkActif.AutoSize = $true; $chkActif.Checked = $true
 $lblInfo = New-Object Windows.Forms.Label
-$lblInfo.Location = New-Object Drawing.Point($x, 222); $lblInfo.Size = New-Object Drawing.Size(190, 150)
+$lblInfo.Location = New-Object Drawing.Point($x, 222); $lblInfo.Size = New-Object Drawing.Size(190, 140)
 $lblInfo.Text = "Popups bloquees : 0"
+$bDem = Bouton "Demarrage de Windows..." $x 382
+$bDem.Anchor = "Bottom,Right"
 $bMaj = Bouton "Mise a jour" $x 420
 $bMaj.Anchor = "Bottom,Right"
 foreach ($c in $bPopup, $bAjout, $bModif, $bSuppr, $chkActif, $lblInfo) { $c.Anchor = "Top,Right" }
-$form.Controls.AddRange(@($bPopup, $bAjout, $bModif, $bSuppr, $chkActif, $lblInfo, $bMaj))
+$form.Controls.AddRange(@($bPopup, $bAjout, $bModif, $bSuppr, $chkActif, $lblInfo, $bDem, $bMaj))
 
 $bPopup.Add_Click({
     $f = Choisir-Fenetre; if (-not $f) { return }
@@ -408,6 +504,7 @@ $bSuppr.Add_Click({
     Sauver; Rafraichir
 })
 $bMaj.Add_Click({ Mettre-A-Jour })
+$bDem.Add_Click({ Fenetre-Demarrage })
 
 # ---------------- Surveillance des popups (toutes les 500 ms) ----------------
 $script:nbBloquees = 0
