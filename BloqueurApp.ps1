@@ -5,7 +5,7 @@
 #  - Mise a jour depuis GitHub
 #  Lancer via "Lancer Bloqueur.bat".
 # ============================================================
-$Version = "2.1.0"
+$Version = "2.2.0"
 $Depot   = "Pierro0871/Popupblocker"
 $Branche = "main"
 
@@ -208,45 +208,50 @@ $form.MinimumSize = New-Object Drawing.Size(700, 400)
 $form.StartPosition = "CenterScreen"
 $form.Font = New-Object Drawing.Font("Segoe UI", 9)
 
-$form.Controls.Add((Lbl "Coche une application pour lui couper Internet." 10 10))
+$form.Controls.Add((Lbl "Coche la case Internet d'une application pour lui couper Internet. Double-clic sur une ligne pour la modifier." 10 10))
 
-$lv = New-Object Windows.Forms.ListView
-$lv.View = "Details"; $lv.FullRowSelect = $true; $lv.GridLines = $true; $lv.CheckBoxes = $true
-$lv.Location = New-Object Drawing.Point(10, 32); $lv.Size = New-Object Drawing.Size(580, 420)
-$lv.Anchor = "Top,Bottom,Left,Right"
-[void]$lv.Columns.Add("Application (case = Internet coupe)", 210)
-[void]$lv.Columns.Add("Popups bloquees", 220)
-[void]$lv.Columns.Add("Programme", 140)
-$form.Controls.Add($lv)
+$grid = New-Object Windows.Forms.DataGridView
+$grid.Location = New-Object Drawing.Point(10, 32); $grid.Size = New-Object Drawing.Size(580, 420)
+$grid.Anchor = "Top,Bottom,Left,Right"
+$grid.AllowUserToAddRows = $false; $grid.AllowUserToDeleteRows = $false; $grid.AllowUserToResizeRows = $false
+$grid.ReadOnly = $true; $grid.MultiSelect = $false; $grid.RowHeadersVisible = $false
+$grid.SelectionMode = "FullRowSelect"; $grid.BackgroundColor = [Drawing.SystemColors]::Window
+$grid.AutoSizeColumnsMode = "Fill"
+foreach ($c in @(@("Application", 30), @("Popups bloquees", 40), @("Programme", 30))) {
+    $col = New-Object Windows.Forms.DataGridViewTextBoxColumn
+    $col.HeaderText = $c[0]; $col.FillWeight = $c[1]; [void]$grid.Columns.Add($col)
+}
+$colNet = New-Object Windows.Forms.DataGridViewCheckBoxColumn
+$colNet.HeaderText = "Internet coupe"; $colNet.AutoSizeMode = "None"; $colNet.Width = 95
+[void]$grid.Columns.Add($colNet)
+$form.Controls.Add($grid)
 
-$script:chargement = $false
+function App-Selectionnee {
+    if ($grid.SelectedRows.Count) { return $grid.SelectedRows[0].Tag }
+    $null
+}
 function Rafraichir {
-    $script:chargement = $true
-    $lv.Items.Clear()
+    $grid.Rows.Clear()
     foreach ($app in $Cfg.Apps) {
-        $it = New-Object Windows.Forms.ListViewItem([string]$app.Processus)
         $txt = (@($app.Popups) | ForEach-Object { Texte-Regle $_ }) -join " ; "
-        [void]$it.SubItems.Add([string]$(if ($txt) { $txt } else { "-" }))
-        [void]$it.SubItems.Add([string]$(if ($app.Chemin) { Split-Path $app.Chemin -Leaf } else { "" }))
-        $it.Checked = [bool]$app.Internet
-        $it.Tag = $app
-        [void]$lv.Items.Add($it)
+        $prog = [string]$(if ($app.Chemin) { Split-Path $app.Chemin -Leaf } else { "" })
+        $i = $grid.Rows.Add([string]$app.Processus, [string]$(if ($txt) { $txt } else { "-" }), $prog, [bool]$app.Internet)
+        $grid.Rows[$i].Tag = $app
     }
-    $script:chargement = $false
 }
 
-# Case cochee / decochee = couper / rendre Internet
-$lv.Add_ItemChecked({
+# Clic sur la case Internet = couper / rendre Internet
+$grid.Add_CellContentClick({
     param($s, $e)
-    if ($script:chargement) { return }
-    $app = $e.Item.Tag
-    if ([bool]$app.Internet -eq $e.Item.Checked) { return }
+    if ($e.RowIndex -lt 0 -or $e.ColumnIndex -ne 3) { return }
+    $ligne = $grid.Rows[$e.RowIndex]; $app = $ligne.Tag
     $ok = $false
-    try { $ok = Appliquer-Internet $app $e.Item.Checked }
+    try { $ok = Appliquer-Internet $app (-not [bool]$app.Internet) }
     catch { [Windows.Forms.MessageBox]::Show("Echec du Pare-feu : $($_.Exception.Message)", "Bloqueur") | Out-Null }
     Sauver
-    if (-not $ok) { $form.BeginInvoke([Action]{ Rafraichir }) | Out-Null }   # remet la case comme avant
-    else { $e.Item.SubItems[2].Text = [string]$(if ($app.Chemin) { Split-Path $app.Chemin -Leaf } else { "" }) }
+    $ligne.Cells[3].Value = [bool]$app.Internet
+    $ligne.Cells[2].Value = [string]$(if ($app.Chemin) { Split-Path $app.Chemin -Leaf } else { "" })
+    if (-not $ok) { [Windows.Forms.MessageBox]::Show("Programme introuvable : Internet n'a pas ete modifie.", "Bloqueur") | Out-Null }
 })
 
 # --- Saisie / modification d'une regle de popup ---
@@ -470,7 +475,7 @@ $bAjout   = Bouton "Ajouter une application" $x 70
 $bModif   = Bouton "Modifier" $x 108
 $bSuppr   = Bouton "Supprimer" $x 146
 $chkActif = New-Object Windows.Forms.CheckBox
-$chkActif.Text = "Blocage des popups actif"; $chkActif.Location = New-Object Drawing.Point($x, 195); $chkActif.AutoSize = $true; $chkActif.Checked = $true
+$chkActif.Text = "Blocage des popups actif"; $chkActif.Location = New-Object Drawing.Point($x, 195); $chkActif.AutoSize = $false; $chkActif.Size = New-Object Drawing.Size(185, 24); $chkActif.Checked = $true
 $lblInfo = New-Object Windows.Forms.Label
 $lblInfo.Location = New-Object Drawing.Point($x, 222); $lblInfo.Size = New-Object Drawing.Size(190, 140)
 $lblInfo.Text = "Popups bloquees : 0"
@@ -492,11 +497,10 @@ $bPopup.Add_Click({
     Sauver; Rafraichir
 })
 $bAjout.Add_Click({ Modifier-App $null })
-$bModif.Add_Click({ if ($lv.SelectedItems.Count) { Modifier-App $lv.SelectedItems[0].Tag } })
-$lv.Add_DoubleClick({ if ($lv.SelectedItems.Count) { Modifier-App $lv.SelectedItems[0].Tag } })
+$bModif.Add_Click({ $app = App-Selectionnee; if ($app) { Modifier-App $app } })
+$grid.Add_CellDoubleClick({ param($s, $e); if ($e.RowIndex -ge 0 -and $e.ColumnIndex -ne 3) { Modifier-App $grid.Rows[$e.RowIndex].Tag } })
 $bSuppr.Add_Click({
-    if (-not $lv.SelectedItems.Count) { return }
-    $app = $lv.SelectedItems[0].Tag
+    $app = App-Selectionnee; if (-not $app) { return }
     $rep = [Windows.Forms.MessageBox]::Show("Retirer $($app.Processus) ?$(if ($app.Internet) { "`nSon acces Internet sera retabli." })", "Bloqueur", "YesNo")
     if ($rep -ne "Yes") { return }
     if ($app.Internet) { Debloquer-Exe $app.Chemin }
@@ -547,6 +551,7 @@ $form.Add_FormClosing({
     }
 })
 
+$chkActif.BringToFront()
 Rafraichir
 [Windows.Forms.Application]::Run($form)
 $tray.Dispose()
